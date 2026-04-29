@@ -1,0 +1,307 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <title>フットサル管理システム</title>
+    <style>
+        body { font-family: "Helvetica Neue", Arial, sans-serif; margin: 15px; background-color: #f4f7f9; color: #333; font-size: 14px; }
+        .container { max-width: 950px; margin: auto; background: white; padding: 20px; border-radius: 12px; box-shadow: 0 4px 20px rgba(0,0,0,0.1); }
+        h1, h2 { color: #2c3e50; border-left: 5px solid #27ae60; padding-left: 12px; margin-bottom: 15px; font-size: 1.1em; }
+        
+        .date-range { font-size: 0.85em; color: #666; margin-bottom: 15px; background: #eee; padding: 4px 8px; border-radius: 4px; display: inline-block; }
+
+        .input-section { background: #f9f9f9; padding: 15px; border-radius: 8px; border: 1px solid #ddd; margin-bottom: 25px; }
+        .date-row { margin-bottom: 10px; font-weight: bold; }
+        .member-row { display: flex; gap: 8px; margin-bottom: 6px; align-items: center; }
+        input { padding: 8px; border: 1px solid #ccc; border-radius: 4px; font-size: 14px; }
+        .name-in { flex: 1; min-width: 100px; }
+        
+        button { cursor: pointer; border: none; border-radius: 6px; padding: 8px 15px; font-weight: bold; transition: 0.2s; }
+        .btn-save { background-color: #27ae60; color: white; width: 100%; margin-top: 12px; font-size: 15px; }
+        .btn-add-row { background-color: #95a5a6; color: white; padding: 5px 10px; font-size: 0.8em; }
+        .btn-del-row { background: none; color: #e74c3c; font-size: 1.2em; padding: 0 5px; line-height: 1; }
+        
+        .sort-tabs { display: flex; gap: 4px; margin-bottom: 10px; }
+        .tab-btn { background-color: #ecf0f1; color: #7f8c8d; padding: 8px; flex: 1; font-size: 0.85em; }
+        .tab-btn.active { background-color: #2c3e50; color: white; }
+        
+        .main-layout { display: grid; grid-template-columns: 1fr; gap: 20px; }
+        @media (min-width: 768px) { .main-layout { grid-template-columns: 1.2fr 0.8fr; } }
+
+        table { width: 100%; border-collapse: collapse; margin-top: 5px; background: white; }
+        th, td { border: 1px solid #ddd; padding: 8px; text-align: center; }
+        th { background-color: #2c3e50; color: white; }
+        tr:nth-child(even) { background-color: #fafafa; }
+
+        .history-list { display: flex; flex-direction: column; gap: 4px; }
+        .history-item { 
+            display: flex; justify-content: space-between; align-items: center; 
+            padding: 6px 10px; background: #fff; border: 1px solid #eee; border-radius: 4px; white-space: nowrap; 
+        }
+        .history-main { display: flex; align-items: center; gap: 12px; flex: 1; overflow: hidden; }
+        .history-date { font-weight: bold; color: #2c3e50; min-width: 45px; }
+        .history-stats { font-size: 0.85em; color: #666; }
+        .history-actions { display: flex; gap: 10px; align-items: center; }
+        .edit-btn { color: #3498db; text-decoration: underline; font-size: 0.85em; cursor: pointer; }
+        .out-btn { color: #27ae60; text-decoration: underline; font-size: 0.85em; cursor: pointer; }
+        .delete-btn { color: #e74c3c; text-decoration: none; font-size: 1.1em; cursor: pointer; font-weight: bold; }
+
+        .no-print { margin-top: 20px; display: flex; gap: 10px; flex-wrap: wrap; }
+        #textOutput { width: 100%; height: 180px; margin-top: 10px; display: none; padding: 10px; font-family: monospace; font-size: 12px; line-height: 1.4; border: 2px solid #3498db; }
+        
+        @media print {
+            .no-print, .input-section, .history-section, .sort-tabs, h1, h2:not(.ranking-title) { display: none !important; }
+            .main-layout { display: block; }
+            .ranking-title { text-align: center; border: none; }
+            .date-range { display: block; text-align: center; background: none; font-weight: bold; }
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h1 class="no-print">フットサル管理</h1>
+
+    <div class="input-section no-print">
+        <h2 id="inputLabel">記録追加</h2>
+        <input type="hidden" id="editingId">
+        <div class="date-row">日付：<input type="date" id="matchDate"></div>
+        <div id="memberInputs">
+            <div class="member-row">
+                <input type="text" class="name-in" list="nameList" placeholder="名前">
+                <input type="number" class="score-in" placeholder="点" style="width: 60px;">
+                <button class="btn-del-row" onclick="this.parentElement.remove()">×</button>
+            </div>
+        </div>
+        <datalist id="nameList"></datalist>
+        <button class="btn-add-row" onclick="addMemberRow()">+ 参加者を追加</button>
+        <button id="saveBtn" class="btn-save" onclick="saveMatch()">保存</button>
+        <button id="cancelBtn" style="display:none; width:100%; margin-top:5px; background:#e74c3c; color:white;" onclick="resetForm()">キャンセル</button>
+    </div>
+
+    <div class="main-layout">
+        <section>
+            <h2 class="ranking-title">総合ランキング</h2>
+            <div id="dateDisplay" class="date-range">データ無</div>
+            <div class="sort-tabs no-print">
+                <button class="tab-btn active" onclick="updateUI('total')">得点順</button>
+                <button class="tab-btn" onclick="updateUI('avg')">平均点順</button>
+                <button class="tab-btn" onclick="updateUI('apps')">参加数順</button>
+            </div>
+            <table id="rankingTable">
+                <thead>
+                    <tr>
+                        <th>順位</th>
+                        <th>名前</th>
+                        <th id="head-total">得点</th>
+                        <th id="head-avg">平均点</th>
+                        <th id="head-apps">参加数</th>
+                    </tr>
+                </thead>
+                <tbody></tbody>
+            </table>
+        </section>
+
+        <section class="history-section">
+            <h2>履歴</h2>
+            <div id="historyList" class="history-list"></div>
+        </section>
+    </div>
+
+    <div class="no-print">
+        <button style="background:#3498db; color:white;" onclick="exportToText()">全体ランキング出力</button>
+        <button style="background:#e67e22; color:white;" onclick="window.print()">PDF保存</button>
+        <button style="background:#95a5a6; color:white; font-size: 0.8em;" onclick="clearAllData()">全消去</button>
+    </div>
+    <textarea id="textOutput" class="no-print" readonly placeholder="ここに出力結果が表示されます"></textarea>
+</div>
+
+<script>
+    let matchHistory = JSON.parse(localStorage.getItem('futsal_v_final_history')) || [];
+    let savedNames = JSON.parse(localStorage.getItem('futsal_v_final_names')) || [];
+    let currentSort = 'total'; 
+
+    document.getElementById('matchDate').valueAsDate = new Date();
+    window.onload = function() { updateUI('total'); updateNameDatalist(); };
+
+    function updateNameDatalist() {
+        const dl = document.getElementById('nameList');
+        dl.innerHTML = "";
+        savedNames.sort().forEach(n => { dl.appendChild(new Option("", n)); });
+    }
+
+    function addMemberRow(name = '', score = '') {
+        const div = document.createElement('div');
+        div.className = 'member-row';
+        div.innerHTML = `
+            <input type="text" class="name-in" list="nameList" placeholder="名前" value="${name}">
+            <input type="number" class="score-in" placeholder="点" style="width: 60px;" value="${score}">
+            <button class="btn-del-row" onclick="this.parentElement.remove()">×</button>
+        `;
+        document.getElementById('memberInputs').appendChild(div);
+    }
+
+    function saveMatch() {
+        const date = document.getElementById('matchDate').value;
+        const names = document.querySelectorAll('.name-in');
+        const scores = document.querySelectorAll('.score-in');
+        const editingId = document.getElementById('editingId').value;
+        let dailyScores = {};
+        let count = 0;
+        let checkSet = new Set();
+
+        for (let i = 0; i < names.length; i++) {
+            const n = names[i].value.trim();
+            const s = parseInt(scores[i].value);
+            if (n && !isNaN(s)) {
+                if (checkSet.has(n)) { alert(`エラー：『${n}』さんが重複しています。`); return; }
+                checkSet.add(n);
+                dailyScores[n] = s;
+                count++;
+                if (!savedNames.includes(n)) savedNames.push(n);
+            }
+        }
+        if (count === 0) return alert("入力不足です");
+
+        if (editingId) {
+            const idx = matchHistory.findIndex(m => m.id == editingId);
+            matchHistory[idx] = { ...matchHistory[idx], date, scores: dailyScores };
+        } else {
+            matchHistory.push({ id: Date.now(), date, scores: dailyScores });
+        }
+        localStorage.setItem('futsal_v_final_history', JSON.stringify(matchHistory));
+        localStorage.setItem('futsal_v_final_names', JSON.stringify(savedNames));
+        resetForm(); updateUI(currentSort); updateNameDatalist();
+    }
+
+    function editHistory(id) {
+        const match = matchHistory.find(m => m.id == id);
+        document.getElementById('editingId').value = id;
+        document.getElementById('matchDate').value = match.date;
+        document.getElementById('inputLabel').textContent = "記録修正";
+        document.getElementById('saveBtn').textContent = "更新";
+        document.getElementById('cancelBtn').style.display = "block";
+        const container = document.getElementById('memberInputs');
+        container.innerHTML = "";
+        for (const [n, s] of Object.entries(match.scores)) addMemberRow(n, s);
+        window.scrollTo(0, 0);
+    }
+
+    function deleteHistory(id) {
+        if(confirm("削除？")) {
+            matchHistory = matchHistory.filter(m => m.id !== id);
+            localStorage.setItem('futsal_v_final_history', JSON.stringify(matchHistory));
+            updateUI(currentSort);
+        }
+    }
+
+    function resetForm() {
+        document.getElementById('editingId').value = "";
+        document.getElementById('matchDate').valueAsDate = new Date();
+        document.getElementById('inputLabel').textContent = "記録追加";
+        document.getElementById('saveBtn').textContent = "保存";
+        document.getElementById('cancelBtn').style.display = "none";
+        document.getElementById('memberInputs').innerHTML = `
+            <div class="member-row">
+                <input type="text" class="name-in" list="nameList" placeholder="名前">
+                <input type="number" class="score-in" placeholder="点" style="width: 60px;">
+                <button class="btn-del-row" onclick="this.parentElement.remove()">×</button>
+            </div>`;
+    }
+
+    function updateUI(sortType) {
+        currentSort = sortType;
+        const dateArea = document.getElementById('dateDisplay');
+        if (matchHistory.length > 0) {
+            const dates = matchHistory.map(m => m.date).sort();
+            dateArea.textContent = `${dates[0].replace(/-/g,'/')} 〜 ${dates[dates.length-1].replace(/-/g,'/')}`;
+        } else { dateArea.textContent = "データ無"; }
+
+        const tabs = document.querySelectorAll('.tab-btn');
+        tabs.forEach(btn => {
+            btn.classList.remove('active');
+            if(btn.textContent.includes(sortType === 'total' ? '得点' : sortType === 'avg' ? '平均点' : '参加数')) btn.classList.add('active');
+        });
+
+        document.getElementById('head-total').textContent = "得点" + (sortType === 'total' ? '▼' : '');
+        document.getElementById('head-avg').textContent = "平均点" + (sortType === 'avg' ? '▼' : '');
+        document.getElementById('head-apps').textContent = "参加数" + (sortType === 'apps' ? '▼' : '');
+
+        const stats = {};
+        matchHistory.forEach(m => {
+            for (const [name, score] of Object.entries(m.scores)) {
+                if (!stats[name]) stats[name] = { total: 0, count: 0 };
+                stats[name].total += score; stats[name].count += 1;
+            }
+        });
+
+        let ranking = Object.keys(stats).map(name => ({
+            name, total: stats[name].total, apps: stats[name].count, avg: parseFloat((stats[name].total / stats[name].count).toFixed(1))
+        }));
+
+        ranking.sort((a, b) => {
+            if (sortType === 'total') return b.total - a.total || b.avg - a.avg || b.apps - a.apps;
+            if (sortType === 'avg') return b.avg - a.avg || b.total - a.total || b.apps - a.apps;
+            return b.apps - a.apps || b.total - a.total || b.avg - a.avg;
+        });
+
+        let html = "";
+        let currentRank = 1;
+        ranking.forEach((p, i) => {
+            if (i > 0) {
+                const prev = ranking[i-1];
+                const isSame = (p.total === prev.total && p.avg === prev.avg && p.apps === prev.apps);
+                if (!isSame) currentRank = i + 1;
+            }
+            html += `<tr><td>${currentRank}</td><td>${p.name}</td><td>${p.total}</td><td>${p.avg}</td><td>${p.apps}</td></tr>`;
+        });
+        document.querySelector("#rankingTable tbody").innerHTML = html;
+
+        const hList = document.getElementById("historyList");
+        hList.innerHTML = matchHistory.slice().reverse().map(m => {
+            const s = Object.values(m.scores).reduce((a, b) => a + b, 0);
+            return `<div class="history-item">
+                <div class="history-main"><span class="history-date">${m.date.split('-').slice(1).join('/')}</span><span class="history-stats">${Object.keys(m.scores).length}名/${s}点</span></div>
+                <div class="history-actions">
+                    <span class="out-btn" onclick="exportDailyText(${m.id})">出力</span>
+                    <span class="edit-btn" onclick="editHistory(${m.id})">修正</span>
+                    <span class="delete-btn" onclick="deleteHistory(${m.id})">×</span>
+                </div>
+            </div>`;
+        }).join('');
+    }
+
+    function exportToText() {
+        const dateArea = document.getElementById('dateDisplay').textContent;
+        let text = `⚽️ フットサルランキング ⚽️\n\n【${dateArea}】\n\n`;
+        document.querySelectorAll("#rankingTable tbody tr").forEach(tr => {
+            const d = tr.querySelectorAll("td");
+            text += `${d[0].textContent}位 ${d[1].textContent} (得点${d[2].textContent}/平均${d[3].textContent}/参加${d[4].textContent})\n`;
+        });
+        showText(text);
+    }
+
+    // --- 新機能：特定の日のデータ出力 ---
+    function exportDailyText(id) {
+        const match = matchHistory.find(m => m.id == id);
+        const dateStr = match.date.replace(/-/g, '/');
+        const scores = Object.entries(match.scores).sort((a, b) => b[1] - a[1]);
+        const total = scores.reduce((sum, item) => sum + item[1], 0);
+
+        let text = `⚽️ フットサル結果報告 ⚽️\n\n【${dateStr}】\n参加者：${scores.length}名 / 合計：${total}点\n\n`;
+        scores.forEach(([name, score], index) => {
+            text += `${name}：${score}点\n`;
+        });
+        showText(text);
+    }
+
+    function showText(text) {
+        const out = document.getElementById('textOutput');
+        out.value = text; out.style.display = "block"; out.select();
+        window.scrollTo(0, document.body.scrollHeight);
+    }
+
+    function clearAllData() { if(confirm("全消去しますか？")) { localStorage.clear(); location.reload(); } }
+</script>
+</body>
+</html>
